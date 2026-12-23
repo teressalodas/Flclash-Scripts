@@ -19,10 +19,9 @@ function main(config) {
   const hasProviders = providerNames.length > 0;
 
   const rawProxies = (Array.isArray(config.proxies) ? config.proxies : [])
-    .filter((proxy) => proxy && typeof proxy === 'object' && proxy.name !== undefined && proxy.name !== null)
+    .filter((proxy) => proxy && typeof proxy === 'object' && proxy.name != null)
     .map((proxy) => {
-      if (typeof proxy.name !== 'string') proxy.name = String(proxy.name);
-      proxy.name = proxy.name.trim();
+      proxy.name = String(proxy.name).trim();
       return proxy;
     })
     .filter((proxy) => proxy.name);
@@ -40,34 +39,24 @@ function main(config) {
     return true;
   });
 
-  const highRateSet = new Set();
-  proxies.forEach((proxy) => {
-    if (options.filterHighRate && getRate(proxy.name) > options.maxRate) {
-      highRateSet.add(proxy);
-    }
-  });
+  const highRateSet = new Set(
+    options.filterHighRate ? proxies.filter((proxy) => getRate(proxy.name) > options.maxRate) : []
+  );
 
-  {
-    let changed = true;
-    while (changed) {
-      const names = new Set(proxies.map((proxy) => proxy.name));
-      const nextProxies = proxies.filter((proxy) => {
-        const dialerProxy = proxy['dialer-proxy'];
-        if (!dialerProxy) return true;
-        return hasProviders ? !removedNames.has(dialerProxy) : names.has(dialerProxy);
-      });
-      changed = nextProxies.length !== proxies.length;
-      if (changed) {
-        const keptNext = new Set(nextProxies);
-        proxies.forEach((proxy) => {
-          if (!keptNext.has(proxy)) removedNames.add(proxy.name);
-        });
-      }
-      proxies = nextProxies;
-    }
+  while (true) {
+    const names = new Set(proxies.map((proxy) => proxy.name));
+    const nextProxies = proxies.filter((proxy) => {
+      const dialerProxy = proxy['dialer-proxy'];
+      if (!dialerProxy) return true;
+      return hasProviders ? !removedNames.has(dialerProxy) : names.has(dialerProxy);
+    });
+    if (nextProxies.length === proxies.length) break;
+    const keptNext = new Set(nextProxies);
+    proxies.forEach((proxy) => {
+      if (!keptNext.has(proxy)) removedNames.add(proxy.name);
+    });
+    proxies = nextProxies;
   }
-
-  const keptSet = new Set(proxies);
 
   const buildRegionRe = (cn, en, codes, flags) =>
     new RegExp(`${cn}|${en}|(?<![A-Za-z])(?:${codes})(?![A-Za-z])${flags ? `|${flags}` : ''}`, 'i');
@@ -90,12 +79,14 @@ function main(config) {
   ];
 
   const allNodesName = '手动选择';
+  const failoverGroupName = '自动容灾';
   const builtinNames = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']);
   const reservedNames = new Set([
     ...builtinNames,
     '节点选择',
     '其他节点',
     allNodesName,
+    failoverGroupName,
     '全部节点',
     '手动切换',
     '自动选择',
@@ -117,31 +108,47 @@ function main(config) {
     return proxy;
   });
 
+  const tlsTypes = new Set(['vless', 'vmess', 'trojan']);
   allProxies.forEach((proxy) => {
     const dialerProxy = proxy['dialer-proxy'];
     if (dialerProxy && renameMap.has(dialerProxy)) {
       proxy['dialer-proxy'] = renameMap.get(dialerProxy);
     }
+    if (
+      !proxy['client-fingerprint'] &&
+      tlsTypes.has(String(proxy.type || '').toLowerCase()) &&
+      (proxy.tls || proxy['reality-opts'] || proxy.reality_opts || /xtls-rprx/i.test(proxy.flow || ''))
+    ) {
+      proxy['client-fingerprint'] = 'chrome';
+    }
   });
 
-  const processedProxies = allProxies.filter((proxy) => keptSet.has(proxy));
+  const pickAutoProxies = (list) => {
+    if (!options.autoSelect) return list.map((proxy) => proxy.name);
+    const normalRate = list.filter((proxy) => getRate(proxy.name) <= 1);
+    const base = normalRate.length ? normalRate : list;
+    const udpOk = base.filter((proxy) => proxy.udp !== false && proxy.type !== 'http');
+    return (udpOk.length ? udpOk : base).map((proxy) => proxy.name);
+  };
 
-  const matchedNames = new Set();
+  const matchedProxies = new Set();
   const regions = regionConfigs
     .map(([name, regex, icon]) => {
-      const matched = processedProxies
-        .filter((proxy) => !highRateSet.has(proxy) && !matchedNames.has(proxy.name) && regex.test(proxy.name))
-        .map((proxy) => proxy.name);
-      matched.forEach((proxyName) => matchedNames.add(proxyName));
-      return matched.length || hasProviders ? { name, icon, regex, proxies: matched } : null;
+      const matched = proxies.filter(
+        (proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy) && regex.test(proxy.name)
+      );
+      matched.forEach((proxy) => matchedProxies.add(proxy));
+      return matched.length || hasProviders ? { name, icon, regex, proxies: pickAutoProxies(matched) } : null;
     })
     .filter(Boolean);
 
-  const otherProxies = processedProxies
-    .filter((proxy) => !highRateSet.has(proxy) && !matchedNames.has(proxy.name))
-    .map((proxy) => proxy.name);
+  const otherProxies = pickAutoProxies(
+    proxies.filter((proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy))
+  );
   const otherGroupNames = otherProxies.length || hasProviders ? ['其他节点'] : [];
   const regionNames = regions.map((region) => region.name);
+  const failoverTargets = [...regionNames, ...otherGroupNames];
+  const hasFailover = failoverTargets.length > 1;
 
   const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/';
   const regionExcludeParts = regionConfigs.map((region) => `(?:${region[1].source})`).join('|');
@@ -155,31 +162,41 @@ function main(config) {
     lazy: true,
   };
 
+  const smartCheckConfig = {
+    ...healthCheckConfig,
+    timeout: 5000,
+    'max-failed-times': 3,
+    'expected-status': '200-503',
+  };
+
   const regionGroupConfig = options.autoSelect
     ? {
-        type: 'url-test',
-        ...healthCheckConfig,
-        tolerance: 50,
+        type: 'smart',
+        ...smartCheckConfig,
       }
     : {
         type: 'select',
         ...healthCheckConfig,
       };
 
-  const allNodesGroup = {
-    name: allNodesName,
-    icon: `${iconBaseUrl}Available.png`,
-    type: 'select',
-    'include-all': true,
-  };
-
   config['proxy-groups'] = [
     {
       name: '节点选择',
       icon: `${iconBaseUrl}Proxy.png`,
       type: 'select',
-      proxies: [...regionNames, ...otherGroupNames, allNodesName],
+      proxies: [...(hasFailover ? [failoverGroupName] : []), ...failoverTargets, allNodesName],
     },
+    ...(hasFailover
+      ? [
+          {
+            name: failoverGroupName,
+            type: 'fallback',
+            hidden: true,
+            ...smartCheckConfig,
+            proxies: failoverTargets,
+          },
+        ]
+      : []),
     ...regions.map((group) => ({
       name: group.name,
       icon: `${iconBaseUrl}${group.icon}`,
@@ -204,13 +221,18 @@ function main(config) {
           },
         ]
       : []),
-    allNodesGroup,
+    {
+      name: allNodesName,
+      icon: `${iconBaseUrl}Available.png`,
+      type: 'select',
+      'include-all': true,
+    },
     {
       name: 'GLOBAL',
       icon: `${iconBaseUrl}Global.png`,
       type: 'select',
       hidden: true,
-      proxies: ['节点选择', ...regionNames, ...otherGroupNames, allNodesName],
+      proxies: ['节点选择', ...failoverTargets, allNodesName],
     },
   ];
 
@@ -283,14 +305,14 @@ function main(config) {
   };
 
   if (Array.isArray(config.rules)) {
-    config.rules = config.rules.map(remapRule).filter((rule) => rule !== null);
+    config.rules = config.rules.map(remapRule).filter(Boolean);
   }
 
   if (config['sub-rules'] && typeof config['sub-rules'] === 'object') {
     config['sub-rules'] = Object.fromEntries(
       Object.entries(config['sub-rules']).map(([key, list]) => [
         key,
-        Array.isArray(list) ? list.map(remapRule).filter((rule) => rule !== null) : list,
+        Array.isArray(list) ? list.map(remapRule).filter(Boolean) : list,
       ])
     );
   }
