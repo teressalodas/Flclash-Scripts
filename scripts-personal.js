@@ -216,6 +216,7 @@ function main(config) {
       ? [
           {
             name: failoverGroupName,
+            icon: `${iconBaseUrl}Auto.png`,
             type: 'fallback',
             hidden: true,
             ...smartCheckConfig,
@@ -255,6 +256,7 @@ function main(config) {
     },
     {
       name: fixedGroupName,
+      icon: `${iconBaseUrl}Static.png`,
       type: 'fallback',
       hidden: true,
       ...smartCheckConfig,
