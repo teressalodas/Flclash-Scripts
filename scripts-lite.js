@@ -190,6 +190,7 @@ function main(config) {
       ? [
           {
             name: failoverGroupName,
+            icon: `${iconBaseUrl}Auto.png`,
             type: 'fallback',
             hidden: true,
             ...smartCheckConfig,
