@@ -10,6 +10,7 @@ function main(config) {
   const rateRe = /(?<![A-Za-z])[xX✕✖⨉×]\s*(\d+(?:\.\d+)?)|(?<![\dA-Za-z.])(\d+(?:\.\d+)?)\s*[xX✕✖⨉×倍](?![A-Za-z\d])|倍率[:：\s]*(\d+(?:\.\d+)?)/;
 
   const toCaseInsensitive = (regex) => `(?i)(?:${regex.source})`;
+  const blacklistFilter = toCaseInsensitive(blacklistRe);
   const getRate = (name) => {
     const match = rateRe.exec(name);
     return match ? parseFloat(match[1] ?? match[2] ?? match[3]) : 1;
@@ -58,24 +59,60 @@ function main(config) {
     proxies = nextProxies;
   }
 
-  const buildRegionRe = (cn, en, codes, flags) =>
-    new RegExp(`${cn}|${en}|(?<![A-Za-z])(?:${codes})(?![A-Za-z])${flags ? `|${flags}` : ''}`, 'i');
+  const buildRegionRe = ({ cn, en, codes, flag }) =>
+    new RegExp(`${cn}|${en}|(?<![A-Za-z])(?:${codes})(?![A-Za-z])${flag ? `|${flag}` : ''}`, 'i');
 
   const regionConfigs = [
-    [
-      '美国节点',
-      buildRegionRe(
-        '美国|美西|美东|纽约|洛杉矶|旧金山|圣何塞|硅谷|西雅图|芝加哥|达拉斯',
-        'United[\\s_-]*States|(?<!Latin[\\s_-])(?<!South[\\s_-])(?<!Central[\\s_-])America|New[\\s_-]*York|Los[\\s_-]*Angeles|San[\\s_-]*Francisco|San[\\s_-]*Jose|Silicon[\\s_-]*Valley|Seattle|Chicago|Dallas',
-        'US|USA|LAX|SFO|SJC|ORD|DFW',
-        '🇺🇸'
-      ),
-      'United_States.png',
-    ],
-    ['日本节点', buildRegionRe('日本|东京|大阪|埼玉', 'Japan|Tokyo|Osaka|Saitama', 'JP|JPN|TYO|NRT|KIX', '🇯🇵'), 'Japan.png'],
-    ['狮城节点', buildRegionRe('新加坡|狮城', 'Singapore', 'SG|SGP|SIN', '🇸🇬'), 'Singapore.png'],
-    ['香港节点', buildRegionRe('香港', 'Hong[\\s_-]*Kong', 'HK|HKG', '🇭🇰'), 'Hong_Kong.png'],
-    ['台湾节点', buildRegionRe('台湾|台北|新北|彰化|台中|高雄', 'Taiwan|Taipei', 'TW|TWN|TPE', '🇹🇼'), 'Taiwan.png'],
+    {
+      name: '美国节点',
+      icon: 'United_States',
+      regex: buildRegionRe({
+        cn: '美国|美西|美东|纽约|洛杉矶|旧金山|圣何塞|硅谷|西雅图|芝加哥|达拉斯',
+        en: 'United[\\s_-]*States|(?<!Latin[\\s_-])(?<!South[\\s_-])(?<!Central[\\s_-])America|New[\\s_-]*York|Los[\\s_-]*Angeles|San[\\s_-]*Francisco|San[\\s_-]*Jose|Silicon[\\s_-]*Valley|Seattle|Chicago|Dallas',
+        codes: 'US|USA|LAX|SFO|SJC|ORD|DFW',
+        flag: '🇺🇸',
+      }),
+    },
+    {
+      name: '日本节点',
+      icon: 'Japan',
+      regex: buildRegionRe({
+        cn: '日本|东京|大阪|埼玉',
+        en: 'Japan|Tokyo|Osaka|Saitama',
+        codes: 'JP|JPN|TYO|NRT|KIX',
+        flag: '🇯🇵',
+      }),
+    },
+    {
+      name: '狮城节点',
+      icon: 'Singapore',
+      regex: buildRegionRe({
+        cn: '新加坡|狮城',
+        en: 'Singapore',
+        codes: 'SG|SGP|SIN',
+        flag: '🇸🇬',
+      }),
+    },
+    {
+      name: '香港节点',
+      icon: 'Hong_Kong',
+      regex: buildRegionRe({
+        cn: '香港',
+        en: 'Hong[\\s_-]*Kong',
+        codes: 'HK|HKG',
+        flag: '🇭🇰',
+      }),
+    },
+    {
+      name: '台湾节点',
+      icon: 'Taiwan',
+      regex: buildRegionRe({
+        cn: '台湾|台北|新北|彰化|台中|高雄',
+        en: 'Taiwan|Taipei',
+        codes: 'TW|TWN|TPE',
+        flag: '🇹🇼',
+      }),
+    },
   ];
 
   const allNodesName = '手动选择';
@@ -90,7 +127,7 @@ function main(config) {
     '全部节点',
     '手动切换',
     '自动选择',
-    ...regionConfigs.map((region) => region[0]),
+    ...regionConfigs.map(({ name }) => name),
   ]);
   const usedNames = new Set(reservedNames);
 
@@ -131,14 +168,18 @@ function main(config) {
     return (udpOk.length ? udpOk : base).map((proxy) => proxy.name);
   };
 
+  const icon = (name) => `https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/${name}.png`;
+
   const matchedProxies = new Set();
   const regions = regionConfigs
-    .map(([name, regex, icon]) => {
+    .map(({ name, regex, icon: iconName }) => {
       const matched = proxies.filter(
         (proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy) && regex.test(proxy.name)
       );
       matched.forEach((proxy) => matchedProxies.add(proxy));
-      return matched.length || hasProviders ? { name, icon, regex, proxies: pickAutoProxies(matched) } : null;
+      return matched.length || hasProviders
+        ? { name, icon: icon(iconName), regex, proxies: pickAutoProxies(matched) }
+        : null;
     })
     .filter(Boolean);
 
@@ -146,15 +187,14 @@ function main(config) {
     proxies.filter((proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy))
   );
   const otherGroupNames = otherProxies.length || hasProviders ? ['其他节点'] : [];
-  const regionNames = regions.map((region) => region.name);
-  const failoverTargets = [...regionNames, ...otherGroupNames];
+  const failoverTargets = [...regions.map(({ name }) => name), ...otherGroupNames];
   const hasFailover = failoverTargets.length > 1;
 
-  const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/';
-  const regionExcludeParts = regionConfigs.map((region) => `(?:${region[1].source})`).join('|');
+  const regionExcludeParts = regionConfigs.map(({ regex }) => `(?:${regex.source})`).join('|');
   const otherExcludeFilter = options.filterKeywords
-    ? `${toCaseInsensitive(blacklistRe)}|${regionExcludeParts}`
+    ? `${blacklistFilter}|${regionExcludeParts}`
     : `(?i)(?:${regionExcludeParts})`;
+  const providerExclude = options.filterKeywords ? { 'exclude-filter': blacklistFilter } : {};
 
   const healthCheckConfig = {
     url: 'https://www.gstatic.com/generate_204',
@@ -170,19 +210,13 @@ function main(config) {
   };
 
   const regionGroupConfig = options.autoSelect
-    ? {
-        type: 'smart',
-        ...smartCheckConfig,
-      }
-    : {
-        type: 'select',
-        ...healthCheckConfig,
-      };
+    ? { type: 'smart', ...smartCheckConfig }
+    : { type: 'select', ...healthCheckConfig };
 
   config['proxy-groups'] = [
     {
       name: '节点选择',
-      icon: `${iconBaseUrl}Proxy.png`,
+      icon: icon('Proxy'),
       type: 'select',
       proxies: [...(hasFailover ? [failoverGroupName] : []), ...failoverTargets, allNodesName],
     },
@@ -190,7 +224,7 @@ function main(config) {
       ? [
           {
             name: failoverGroupName,
-            icon: `${iconBaseUrl}Auto.png`,
+            icon: icon('Auto'),
             type: 'fallback',
             hidden: true,
             ...smartCheckConfig,
@@ -200,22 +234,16 @@ function main(config) {
       : []),
     ...regions.map((group) => ({
       name: group.name,
-      icon: `${iconBaseUrl}${group.icon}`,
+      icon: group.icon,
       ...regionGroupConfig,
       ...(group.proxies.length ? { proxies: group.proxies } : {}),
-      ...(hasProviders
-        ? {
-            use: providerNames,
-            filter: toCaseInsensitive(group.regex),
-            ...(options.filterKeywords ? { 'exclude-filter': toCaseInsensitive(blacklistRe) } : {}),
-          }
-        : {}),
+      ...(hasProviders ? { use: providerNames, filter: toCaseInsensitive(group.regex), ...providerExclude } : {}),
     })),
     ...(otherGroupNames.length
       ? [
           {
             name: '其他节点',
-            icon: `${iconBaseUrl}Final.png`,
+            icon: icon('Final'),
             ...regionGroupConfig,
             ...(otherProxies.length ? { proxies: otherProxies } : {}),
             ...(hasProviders ? { use: providerNames, 'exclude-filter': otherExcludeFilter } : {}),
@@ -224,13 +252,13 @@ function main(config) {
       : []),
     {
       name: allNodesName,
-      icon: `${iconBaseUrl}Available.png`,
+      icon: icon('Available'),
       type: 'select',
       'include-all': true,
     },
     {
       name: 'GLOBAL',
-      icon: `${iconBaseUrl}Global.png`,
+      icon: icon('Global'),
       type: 'select',
       hidden: true,
       proxies: ['节点选择', ...failoverTargets, allNodesName],
@@ -247,8 +275,8 @@ function main(config) {
 
   const validTargets = new Set([
     ...builtinNames,
-    ...config['proxy-groups'].map((group) => group.name),
-    ...allProxies.map((proxy) => proxy.name),
+    ...config['proxy-groups'].map(({ name }) => name),
+    ...allProxies.map(({ name }) => name),
   ]);
 
   const knownSubRules = new Set(Object.keys(config['sub-rules'] || {}));
