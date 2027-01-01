@@ -10,10 +10,8 @@ function main(config) {
 
   const blacklistRe = /群|邀请|返利|官网|官方(?:网|群|通知|公告)|网址|订阅|购买|续费|到期|过期|邮箱|客服|工单|倒卖|失联|梯子|发布页|备用|重置|剩余|延迟\s*[≠=!<>]+\s*速度|(?:^|[^A-Za-z])traffic(?!\S)|(?:^|[^A-Za-z])expire(?!\S)/i;
   const rateRe = /(?<![A-Za-z])[xX✕✖⨉×]\s*(\d+(?:\.\d+)?)|(?<![\dA-Za-z.])(\d+(?:\.\d+)?)\s*[xX✕✖⨉×倍](?![A-Za-z\d])|倍率[:：\s]*(\d+(?:\.\d+)?)/;
-  const residentialRe = /家宽|住宅|家庭宽带|原生|residential|(?<![A-Za-z])ISP(?![A-Za-z])/i;
 
   const toCaseInsensitive = (regex) => `(?i)(?:${regex.source})`;
-  const blacklistFilter = toCaseInsensitive(blacklistRe);
   const getRate = (name) => {
     const match = rateRe.exec(name);
     return match ? parseFloat(match[1] ?? match[2] ?? match[3]) : 1;
@@ -62,64 +60,27 @@ function main(config) {
     proxies = nextProxies;
   }
 
-  const buildRegionRe = ({ cn, en, codes, flag }) =>
-    new RegExp(`${cn}|${en}|(?<![A-Za-z])(?:${codes})(?![A-Za-z])${flag ? `|${flag}` : ''}`, 'i');
+  const buildRegionRe = (cn, en, codes, flags) =>
+    new RegExp(`${cn}|${en}|(?<![A-Za-z])(?:${codes})(?![A-Za-z])${flags ? `|${flags}` : ''}`, 'i');
 
   const regionConfigs = [
-    {
-      name: '美国节点',
-      icon: 'United_States',
-      regex: buildRegionRe({
-        cn: '美国|美西|美东|纽约|洛杉矶|旧金山|圣何塞|硅谷|西雅图|芝加哥|达拉斯',
-        en: 'United[\\s_-]*States|(?<!Latin[\\s_-])(?<!South[\\s_-])(?<!Central[\\s_-])America|New[\\s_-]*York|Los[\\s_-]*Angeles|San[\\s_-]*Francisco|San[\\s_-]*Jose|Silicon[\\s_-]*Valley|Seattle|Chicago|Dallas',
-        codes: 'US|USA|LAX|SFO|SJC|ORD|DFW',
-        flag: '🇺🇸',
-      }),
-    },
-    {
-      name: '日本节点',
-      icon: 'Japan',
-      regex: buildRegionRe({
-        cn: '日本|东京|大阪|埼玉',
-        en: 'Japan|Tokyo|Osaka|Saitama',
-        codes: 'JP|JPN|TYO|NRT|KIX',
-        flag: '🇯🇵',
-      }),
-    },
-    {
-      name: '狮城节点',
-      icon: 'Singapore',
-      regex: buildRegionRe({
-        cn: '新加坡|狮城',
-        en: 'Singapore',
-        codes: 'SG|SGP|SIN',
-        flag: '🇸🇬',
-      }),
-    },
-    {
-      name: '香港节点',
-      icon: 'Hong_Kong',
-      regex: buildRegionRe({
-        cn: '香港',
-        en: 'Hong[\\s_-]*Kong',
-        codes: 'HK|HKG',
-        flag: '🇭🇰',
-      }),
-    },
-    {
-      name: '台湾节点',
-      icon: 'Taiwan',
-      regex: buildRegionRe({
-        cn: '台湾|台北|新北|彰化|台中|高雄',
-        en: 'Taiwan|Taipei',
-        codes: 'TW|TWN|TPE',
-        flag: '🇹🇼',
-      }),
-    },
+    [
+      '美国节点',
+      buildRegionRe(
+        '美国|美西|美东|纽约|洛杉矶|旧金山|圣何塞|硅谷|西雅图|芝加哥|达拉斯',
+        'United[\\s_-]*States|(?<!Latin[\\s_-])(?<!South[\\s_-])(?<!Central[\\s_-])America|New[\\s_-]*York|Los[\\s_-]*Angeles|San[\\s_-]*Francisco|San[\\s_-]*Jose|Silicon[\\s_-]*Valley|Seattle|Chicago|Dallas',
+        'US|USA|LAX|SFO|SJC|ORD|DFW',
+        '🇺🇸'
+      ),
+      'United_States.png',
+    ],
+    ['日本节点', buildRegionRe('日本|东京|大阪|埼玉', 'Japan|Tokyo|Osaka|Saitama', 'JP|JPN|TYO|NRT|KIX', '🇯🇵'), 'Japan.png'],
+    ['狮城节点', buildRegionRe('新加坡|狮城', 'Singapore', 'SG|SGP|SIN', '🇸🇬'), 'Singapore.png'],
+    ['香港节点', buildRegionRe('香港', 'Hong[\\s_-]*Kong', 'HK|HKG', '🇭🇰'), 'Hong_Kong.png'],
+    ['台湾节点', buildRegionRe('台湾|台北|新北|彰化|台中|高雄', 'Taiwan|Taipei', 'TW|TWN|TPE', '🇹🇼'), 'Taiwan.png'],
   ];
 
   const allNodesName = '手动选择';
-  const fixedGroupName = '固定节点';
   const failoverGroupName = '自动容灾';
   const builtinNames = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']);
   const reservedNames = new Set([
@@ -127,12 +88,11 @@ function main(config) {
     '节点选择',
     '其他节点',
     allNodesName,
-    fixedGroupName,
     failoverGroupName,
     '全部节点',
     '手动切换',
     '自动选择',
-    ...regionConfigs.map(({ name }) => name),
+    ...regionConfigs.map((region) => region[0]),
   ]);
   const usedNames = new Set(reservedNames);
 
@@ -173,39 +133,14 @@ function main(config) {
     return (udpOk.length ? udpOk : base).map((proxy) => proxy.name);
   };
 
-  const regionMap = Object.fromEntries(regionConfigs.map(({ name, regex }) => [name, regex]));
-  const getFixedRank = (proxy) => {
-    const ratePenalty = getRate(proxy.name) > 1 ? 10 : 0;
-    if (residentialRe.test(proxy.name)) return ratePenalty;
-    if (
-      regionMap['狮城节点'].test(proxy.name) ||
-      regionMap['日本节点'].test(proxy.name) ||
-      regionMap['台湾节点'].test(proxy.name)
-    ) {
-      return ratePenalty + 1;
-    }
-    if (regionMap['美国节点'].test(proxy.name)) return ratePenalty + 2;
-    if (regionMap['香港节点'].test(proxy.name)) return ratePenalty + 4;
-    return ratePenalty + 3;
-  };
-
-  const fixedProxies = proxies
-    .filter((proxy) => !highRateSet.has(proxy))
-    .sort((a, b) => getFixedRank(a) - getFixedRank(b))
-    .map((proxy) => proxy.name);
-
-  const icon = (name) => `https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/${name}.png`;
-
   const matchedProxies = new Set();
   const regions = regionConfigs
-    .map(({ name, regex, icon: iconName }) => {
+    .map(([name, regex, icon]) => {
       const matched = proxies.filter(
         (proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy) && regex.test(proxy.name)
       );
       matched.forEach((proxy) => matchedProxies.add(proxy));
-      return matched.length || hasProviders
-        ? { name, icon: icon(iconName), regex, proxies: pickAutoProxies(matched) }
-        : null;
+      return matched.length || hasProviders ? { name, icon, regex, proxies: pickAutoProxies(matched) } : null;
     })
     .filter(Boolean);
 
@@ -213,14 +148,15 @@ function main(config) {
     proxies.filter((proxy) => !highRateSet.has(proxy) && !matchedProxies.has(proxy))
   );
   const otherGroupNames = otherProxies.length || hasProviders ? ['其他节点'] : [];
-  const failoverTargets = [...regions.map(({ name }) => name), ...otherGroupNames];
+  const regionNames = regions.map((region) => region.name);
+  const failoverTargets = [...regionNames, ...otherGroupNames];
   const hasFailover = failoverTargets.length > 1;
 
-  const regionExcludeParts = regionConfigs.map(({ regex }) => `(?:${regex.source})`).join('|');
+  const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/';
+  const regionExcludeParts = regionConfigs.map((region) => `(?:${region[1].source})`).join('|');
   const otherExcludeFilter = options.filterKeywords
-    ? `${blacklistFilter}|${regionExcludeParts}`
+    ? `${toCaseInsensitive(blacklistRe)}|${regionExcludeParts}`
     : `(?i)(?:${regionExcludeParts})`;
-  const providerExclude = options.filterKeywords ? { 'exclude-filter': blacklistFilter } : {};
 
   const healthCheckConfig = {
     url: 'https://www.gstatic.com/generate_204',
@@ -236,13 +172,19 @@ function main(config) {
   };
 
   const regionGroupConfig = options.autoSelect
-    ? { type: 'smart', ...smartCheckConfig }
-    : { type: 'select', ...healthCheckConfig };
+    ? {
+        type: 'smart',
+        ...smartCheckConfig,
+      }
+    : {
+        type: 'select',
+        ...healthCheckConfig,
+      };
 
   config['proxy-groups'] = [
     {
       name: '节点选择',
-      icon: icon('Proxy'),
+      icon: `${iconBaseUrl}Proxy.png`,
       type: 'select',
       proxies: [...(hasFailover ? [failoverGroupName] : []), ...failoverTargets, allNodesName],
     },
@@ -250,7 +192,7 @@ function main(config) {
       ? [
           {
             name: failoverGroupName,
-            icon: icon('Auto'),
+            icon: `${iconBaseUrl}Auto.png`,
             type: 'fallback',
             hidden: true,
             ...smartCheckConfig,
@@ -260,16 +202,22 @@ function main(config) {
       : []),
     ...regions.map((group) => ({
       name: group.name,
-      icon: group.icon,
+      icon: `${iconBaseUrl}${group.icon}`,
       ...regionGroupConfig,
       ...(group.proxies.length ? { proxies: group.proxies } : {}),
-      ...(hasProviders ? { use: providerNames, filter: toCaseInsensitive(group.regex), ...providerExclude } : {}),
+      ...(hasProviders
+        ? {
+            use: providerNames,
+            filter: toCaseInsensitive(group.regex),
+            ...(options.filterKeywords ? { 'exclude-filter': toCaseInsensitive(blacklistRe) } : {}),
+          }
+        : {}),
     })),
     ...(otherGroupNames.length
       ? [
           {
             name: '其他节点',
-            icon: icon('Final'),
+            icon: `${iconBaseUrl}Final.png`,
             ...regionGroupConfig,
             ...(otherProxies.length ? { proxies: otherProxies } : {}),
             ...(hasProviders ? { use: providerNames, 'exclude-filter': otherExcludeFilter } : {}),
@@ -278,22 +226,13 @@ function main(config) {
       : []),
     {
       name: allNodesName,
-      icon: icon('Available'),
+      icon: `${iconBaseUrl}Available.png`,
       type: 'select',
       'include-all': true,
     },
     {
-      name: fixedGroupName,
-      icon: icon('Static'),
-      type: 'fallback',
-      hidden: true,
-      ...smartCheckConfig,
-      ...(fixedProxies.length ? { proxies: fixedProxies } : {}),
-      ...(hasProviders ? { use: providerNames, ...providerExclude } : {}),
-    },
-    {
       name: 'GLOBAL',
-      icon: icon('Global'),
+      icon: `${iconBaseUrl}Global.png`,
       type: 'select',
       hidden: true,
       proxies: ['节点选择', ...failoverTargets, allNodesName],
@@ -312,26 +251,6 @@ function main(config) {
     'store-fake-ip': true,
   };
 
-  const cfDoh = 'https://dns.cloudflare.com/dns-query';
-  const cfDohDomains = [
-    '+.google.com',
-    '+.googleapis.com',
-    '+.googleapis.cn',
-    '+.googlevideo.com',
-    '+.gstatic.com',
-    '+.youtube.com',
-    '+.youtu.be',
-    '+.facebook.com',
-    '+.twitter.com',
-    '+.x.com',
-    '+.github.com',
-    '+.githubusercontent.com',
-    '+.openai.com',
-    '+.chatgpt.com',
-    '+.anthropic.com',
-    '+.claude.ai',
-  ];
-
   config.dns = {
     enable: true,
     ipv6: true,
@@ -341,8 +260,23 @@ function main(config) {
     'fake-ip-range': '198.18.0.1/16',
     'use-hosts': true,
     'nameserver-policy': {
-      'rule-set:category-ai': [cfDoh, 'https://dns.google/dns-query'],
-      ...Object.fromEntries(cfDohDomains.map((domain) => [domain, cfDoh])),
+      'rule-set:category-ai': ['https://dns.cloudflare.com/dns-query', 'https://dns.google/dns-query'],
+      '+.google.com': 'https://dns.cloudflare.com/dns-query',
+      '+.googleapis.com': 'https://dns.cloudflare.com/dns-query',
+      '+.googleapis.cn': 'https://dns.cloudflare.com/dns-query',
+      '+.googlevideo.com': 'https://dns.cloudflare.com/dns-query',
+      '+.gstatic.com': 'https://dns.cloudflare.com/dns-query',
+      '+.youtube.com': 'https://dns.cloudflare.com/dns-query',
+      '+.youtu.be': 'https://dns.cloudflare.com/dns-query',
+      '+.facebook.com': 'https://dns.cloudflare.com/dns-query',
+      '+.twitter.com': 'https://dns.cloudflare.com/dns-query',
+      '+.x.com': 'https://dns.cloudflare.com/dns-query',
+      '+.github.com': 'https://dns.cloudflare.com/dns-query',
+      '+.githubusercontent.com': 'https://dns.cloudflare.com/dns-query',
+      '+.openai.com': 'https://dns.cloudflare.com/dns-query',
+      '+.chatgpt.com': 'https://dns.cloudflare.com/dns-query',
+      '+.anthropic.com': 'https://dns.cloudflare.com/dns-query',
+      '+.claude.ai': 'https://dns.cloudflare.com/dns-query',
     },
     nameserver: [
       'https://doh.pub/dns-query',
@@ -351,7 +285,7 @@ function main(config) {
       'tls://dns.alidns.com:853',
     ],
     fallback: [
-      cfDoh,
+      'https://dns.cloudflare.com/dns-query',
       'https://dns.google/dns-query',
       'tls://1.1.1.1:853',
       'tls://8.8.8.8:853',
@@ -428,28 +362,28 @@ function main(config) {
   }
 
   const mrsBaseUrl = 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/';
-  const mrsProvider = (behavior, url, file) => ({
+  const createMrsProvider = (behavior, url, path) => ({
     type: 'http',
     format: 'mrs',
     behavior,
     interval: 86400,
     url,
-    path: `./ruleset/${file}.mrs`,
+    path,
   });
 
   const ownProviders = {
-    adblock: mrsProvider('domain', 'https://fastly.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomolite.mrs', 'adblockmihomolite'),
-    'microsoft-cn': mrsProvider('domain', `${mrsBaseUrl}geosite/microsoft@cn.mrs`, 'microsoft_cn'),
-    microsoft: mrsProvider('domain', `${mrsBaseUrl}geosite/microsoft.mrs`, 'microsoft'),
-    google: mrsProvider('domain', `${mrsBaseUrl}geosite/google.mrs`, 'google'),
-    'category-ai-cn': mrsProvider('domain', `${mrsBaseUrl}geosite/category-ai-cn.mrs`, 'category-ai-cn'),
-    'category-ai': mrsProvider('domain', `${mrsBaseUrl}geosite/category-ai-!cn.mrs`, 'category-ai-not-cn'),
-    telegram: mrsProvider('domain', `${mrsBaseUrl}geosite/telegram.mrs`, 'telegram'),
-    httpdns: mrsProvider('domain', `${mrsBaseUrl}geosite/category-httpdns-cn.mrs`, 'httpdns'),
-    'telegram-ip': mrsProvider('ipcidr', `${mrsBaseUrl}geoip/telegram.mrs`, 'telegram_ip'),
-    'google-fcm': mrsProvider('domain', `${mrsBaseUrl}geosite/googlefcm.mrs`, 'googlefcm'),
-    'cn-domain': mrsProvider('domain', `${mrsBaseUrl}geosite/cn.mrs`, 'cn_domain'),
-    'cn-ip': mrsProvider('ipcidr', `${mrsBaseUrl}geoip/cn.mrs`, 'cn_ip'),
+    adblock: createMrsProvider('domain', 'https://fastly.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomolite.mrs', './ruleset/adblockmihomolite.mrs'),
+    'microsoft-cn': createMrsProvider('domain', `${mrsBaseUrl}geosite/microsoft@cn.mrs`, './ruleset/microsoft_cn.mrs'),
+    microsoft: createMrsProvider('domain', `${mrsBaseUrl}geosite/microsoft.mrs`, './ruleset/microsoft.mrs'),
+    google: createMrsProvider('domain', `${mrsBaseUrl}geosite/google.mrs`, './ruleset/google.mrs'),
+    'category-ai-cn': createMrsProvider('domain', `${mrsBaseUrl}geosite/category-ai-cn.mrs`, './ruleset/category-ai-cn.mrs'),
+    'category-ai': createMrsProvider('domain', `${mrsBaseUrl}geosite/category-ai-!cn.mrs`, './ruleset/category-ai-not-cn.mrs'),
+    telegram: createMrsProvider('domain', `${mrsBaseUrl}geosite/telegram.mrs`, './ruleset/telegram.mrs'),
+    httpdns: createMrsProvider('domain', `${mrsBaseUrl}geosite/category-httpdns-cn.mrs`, './ruleset/httpdns.mrs'),
+    'telegram-ip': createMrsProvider('ipcidr', `${mrsBaseUrl}geoip/telegram.mrs`, './ruleset/telegram_ip.mrs'),
+    'google-fcm': createMrsProvider('domain', `${mrsBaseUrl}geosite/googlefcm.mrs`, './ruleset/googlefcm.mrs'),
+    'cn-domain': createMrsProvider('domain', `${mrsBaseUrl}geosite/cn.mrs`, './ruleset/cn_domain.mrs'),
+    'cn-ip': createMrsProvider('ipcidr', `${mrsBaseUrl}geoip/cn.mrs`, './ruleset/cn_ip.mrs'),
   };
   const ownProviderNames = new Set(Object.keys(ownProviders));
   config['rule-providers'] = { ...config['rule-providers'], ...ownProviders };
@@ -472,8 +406,8 @@ function main(config) {
 
   const validTargets = new Set([
     ...builtinNames,
-    ...config['proxy-groups'].map(({ name }) => name),
-    ...allProxies.map(({ name }) => name),
+    ...config['proxy-groups'].map((group) => group.name),
+    ...allProxies.map((proxy) => proxy.name),
   ]);
 
   const knownSubRules = new Set(Object.keys(config['sub-rules'] || {}));
@@ -550,7 +484,6 @@ function main(config) {
     'RULE-SET,adblock,REJECT',
     'RULE-SET,httpdns,REJECT',
     ...quicRules,
-    'DOMAIN-SUFFIX,linux.do,固定节点',
     'RULE-SET,microsoft-cn,DIRECT',
     'RULE-SET,category-ai,节点选择',
     'RULE-SET,telegram,节点选择',
