@@ -54,7 +54,6 @@ https://raw.githubusercontent.com/teressalodas/FlClash-Scripts/main/scripts-pers
 `scripts-personal.js` 在前述能力之外，额外提供：
 
 - **内置分流规则**：集成去广告、HTTPDNS 拦截、海外 QUIC 拦截、远程桌面端口直连，以及 AI / Telegram / Google / 微软 / 国内分流规则集。
-- **固定 IP 防验证**：内置隐藏的「固定节点」组（按 IP 纯净度排序：家宽/原生 > 亚太 > 美国 > 其他 > 香港，高倍率垫底），默认承接 `linux.do` 流量，避免因节点波动反复触发人机验证。
 - **系统字段接管**：统一配置纯 IP DoH + Fake-IP DNS、`hosts`、`ntp`、`sniffer`、选择记忆持久化（`profile`）、`keep-alive`、`strict` 进程匹配及 TUN 模式 BBR 拥塞控制。
 
 该版本为作者个人使用，请按需选用。
